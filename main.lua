@@ -13,8 +13,11 @@ local _ = require("gettext")
 
 -- Import our modules
 local VNExpress = require("sources/vnexpress")
+local TruyenFull = require("sources/truyenfull")
 local ArticleList = require("ui/article_list")
 local ArticleReader = require("ui/article_reader")
+local StoryList = require("ui/story_list")
+local StoryReader = require("ui/story_reader")
 
 local DocOnline = WidgetContainer:extend{
     name = "doconline",
@@ -29,14 +32,28 @@ function DocOnline:init()
         vnexpress = VNExpress:new(),
     }
     
+    -- Initialize story sources
+    self.story_sources = {
+        truyenfull = TruyenFull:new(),
+    }
+    
     logger.dbg("DocOnline plugin initialized")
 end
 
 function DocOnline:addToMainMenu(menu_items)
     menu_items.doconline = {
-        text = _("Đọc Báo Online"),
-        sorting_hint = "tools",  -- Changed from "more_tools" to "tools" for top-level access
-        sub_item_table = self:getNewsSourceMenu(),
+        text = _("Đọc Online"),
+        sorting_hint = "tools",
+        sub_item_table = {
+            {
+                text = _("Đọc Báo"),
+                sub_item_table = self:getNewsSourceMenu(),
+            },
+            {
+                text = _("Đọc Truyện"),
+                sub_item_table = self:getStorySourceMenu(),
+            },
+        },
     }
 end
 
@@ -50,7 +67,7 @@ function DocOnline:getNewsSourceMenu()
     
     -- VNExpress menu
     table.insert(menu, {
-        text = "🇻🇳 VNExpress",
+        text = "VNExpress",
         callback = function()
             self:showVNExpressMenu()
         end,
@@ -59,6 +76,31 @@ function DocOnline:getNewsSourceMenu()
     -- Placeholder for future news sources
     table.insert(menu, {
         text = _("[Thêm nguồn tin khác...]"),
+        enabled_func = function() return false end,
+    })
+    
+    return menu
+end
+
+--[[--
+Get menu structure for story sources.
+
+@treturn table Menu items for story sources
+--]]--
+function DocOnline:getStorySourceMenu()
+    local menu = {}
+    
+    -- TruyenFull menu
+    table.insert(menu, {
+        text = "TruyenFull",
+        callback = function()
+            self:showTruyenFullMenu()
+        end,
+    })
+    
+    -- Placeholder for future story sources
+    table.insert(menu, {
+        text = _("[Thêm nguồn truyện khác...]"),
         enabled_func = function() return false end,
     })
     
@@ -118,6 +160,94 @@ Show full article content.
 function DocOnline:showArticleContent(news_source, article)
     ArticleReader.show(article, function(url)
         return news_source:fetchArticleContent(url)
+    end)
+end
+
+--[[--
+Show TruyenFull genre menu.
+--]]--
+function DocOnline:showTruyenFullMenu()
+    local truyenfull = self.story_sources.truyenfull
+    local genres = truyenfull:getGenres()
+    
+    StoryList.showGenreMenu(genres, function(genre)
+        self:fetchAndShowStories(truyenfull, genre.id)
+    end)
+end
+
+--[[--
+Fetch and show stories from a story source.
+
+@tparam table story_source The story source object
+@tparam string genre_id The genre ID to fetch (optional)
+--]]--
+function DocOnline:fetchAndShowStories(story_source, genre_id)
+    -- Show loading message
+    local loading_msg = InfoMessage:new{
+        text = _("Đang tải danh sách truyện..."),
+    }
+    UIManager:show(loading_msg)
+    
+    -- Fetch stories
+    local stories, err = story_source:fetchStories(genre_id)
+    
+    UIManager:close(loading_msg)
+    
+    if not stories then
+        UIManager:show(InfoMessage:new{
+            text = _("Đang tải danh sách truyện: ") .. (err or "unknown error"),
+            timeout = 3,
+        })
+        return
+    end
+    
+    -- Show story list
+    StoryList.show(stories, function(story)
+        self:showStoryChapters(story_source, story)
+    end)
+end
+
+--[[--
+Show chapters for a selected story.
+
+@tparam table story_source The story source object
+@tparam table story The story object
+--]]--
+function DocOnline:showStoryChapters(story_source, story)
+    -- Show loading message
+    local loading_msg = InfoMessage:new{
+        text = _("Đang tải danh sách chương..."),
+    }
+    UIManager:show(loading_msg)
+    
+    -- Fetch chapters
+    local chapters, err = story_source:fetchChapters(story.id)
+    
+    UIManager:close(loading_msg)
+    
+    if not chapters then
+        UIManager:show(InfoMessage:new{
+            text = _("Không thể tải danh sách chương: ") .. (err or "unknown error"),
+            timeout = 3,
+        })
+        return
+    end
+    
+    -- Show chapter list
+    StoryList.showChapters(chapters, story.title, function(chapter)
+        self:showChapterContent(story_source, chapter)
+    end)
+end
+
+--[[--
+Show full chapter content.
+
+@tparam table story_source The story source object
+@tparam table chapter The chapter object
+--]]--
+function DocOnline:showChapterContent(story_source, chapter)
+    StoryReader.show(chapter, function(url)
+        return story_source:fetchChapterContent(url)
     end)
 end
 
