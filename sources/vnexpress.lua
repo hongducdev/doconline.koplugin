@@ -123,24 +123,79 @@ function VNExpress:fetchArticleContent(url)
     
     -- Extract main content
     -- VNExpress typically uses class "fck_detail" for article content
-    local content = html:match('<article[^>]*>(.-)</article>') or
-                   html:match('<div[^>]*class="[^"]*fck_detail[^"]*"[^>]*>(.-)</div>') or
-                   html:match('<div[^>]*class="[^"]*content_detail[^"]*"[^>]*>(.-)</div>') or
-                   ""
+    -- Try multiple patterns to ensure we capture the full article
+    local content = ""
+    
+    -- Pattern 1: article tag
+    if content == "" then
+        content = html:match('<article[^>]*class="[^"]*fck_detail[^"]*"[^>]*>(.-)</article>') or ""
+    end
+    
+    -- Pattern 2: div with fck_detail class (greedy match to get all content)
+    if content == "" then
+        -- Match opening div and find matching closing div
+        local start_pos = html:find('<div[^>]*class="[^"]*fck_detail[^"]*"[^>]*>')
+        if start_pos then
+            local depth = 1
+            local pos = html:find('>', start_pos) + 1
+            while depth > 0 and pos < #html do
+                local next_open = html:find('<div[^>]*>', pos)
+                local next_close = html:find('</div>', pos)
+                
+                if next_close and (not next_open or next_close < next_open) then
+                    depth = depth - 1
+                    if depth == 0 then
+                        content = html:sub(pos, next_close - 1)
+                        break
+                    end
+                    pos = next_close + 6
+                elseif next_open then
+                    depth = depth + 1
+                    pos = html:find('>', next_open) + 1
+                else
+                    break
+                end
+            end
+        end
+    end
+    
+    -- Pattern 3: content_detail class
+    if content == "" then
+        content = html:match('<div[^>]*class="[^"]*content_detail[^"]*"[^>]*>(.-)</div>') or ""
+    end
+    
+    -- Pattern 4: Normal article tag
+    if content == "" then
+        content = html:match('<article[^>]*>(.-)</article>') or ""
+    end
     
     -- Clean up content
+    -- Remove scripts and styles
+    content = content:gsub('<script[^>]*>.-</script>', '')
+    content = content:gsub('<style[^>]*>.-</style>', '')
+    
     -- Remove images, ads, and other non-text elements
     content = content:gsub('<img[^>]*>', '')
     content = content:gsub('<figure[^>]*>.-</figure>', '')
-    content = content:gsub('<div[^>]*class="[^"]*box%-.*?</div>', '')
+    content = content:gsub('<div[^>]*class="[^"]*box%-[^"]*"[^>]*>.-</div>', '')
+    content = content:gsub('<div[^>]*class="[^"]*ads[^"]*"[^>]*>.-</div>', '')
+    content = content:gsub('<div[^>]*class="[^"]*adsbygoogle[^"]*"[^>]*>.-</div>', '')
     
     -- Convert paragraphs to text with newlines
     content = content:gsub('<p[^>]*>(.-)</p>', function(p)
         return HttpUtil.stripHtml(p) .. "\n\n"
     end)
     
+    -- Convert line breaks
+    content = content:gsub('<br[^>]*>', '\n')
+    
     -- Strip remaining HTML
     content = HttpUtil.stripHtml(content)
+    
+    -- Clean up extra whitespace
+    content = content:gsub('\n\n\n+', '\n\n')
+    content = content:gsub('^%s+', '')
+    content = content:gsub('%s+$', '')
     
     -- Combine description and content
     if description ~= "" then

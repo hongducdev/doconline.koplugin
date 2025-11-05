@@ -246,6 +246,10 @@ function TruyenFull:fetchChapterContent(chapter_url)
         return nil, "Failed to fetch chapter: " .. (err or "unknown error")
     end
     
+    -- Remove all script tags and their content (including debugger traps)
+    html = html:gsub('<script[^>]*>.-</script>', '')
+    html = html:gsub('<SCRIPT[^>]*>.-</SCRIPT>', '')
+    
     local chapter = {}
     
     -- Extract story title - try multiple patterns
@@ -262,25 +266,39 @@ function TruyenFull:fetchChapterContent(chapter_url)
     
     -- Extract chapter content
     -- The content is inside: <div id="chapter-c" class="chapter-c" itemprop="articleBody">...</div>
-    -- After removing ads and between the <hr> tags
+    -- Content ends with <hr class="chapter-end">
     local content = ""
     
-    -- First get the whole chapter-c div
-    local chapter_div = html:match('<div[^>]*id="chapter%-c"[^>]*>(.-)</div>[^<]*<hr[^>]*class="[^"]*chapter%-end')
-    if not chapter_div then
-        chapter_div = html:match('<div[^>]*id="chapter%-c"[^>]*>(.-)</div>')
-    end
-    
-    if chapter_div then
-        -- Remove ads divs and other unwanted content
-        chapter_div = chapter_div:gsub('<div[^>]*class="[^"]*ads%-[^"]*"[^>]*>.-</div>', '')
-        chapter_div = chapter_div:gsub('<div[^>]*id="ads%-[^"]*"[^>]*>.-</div>', '')
-        content = chapter_div
+    -- Find the chapter-c div start position
+    local div_start = html:find('<div[^>]*id="chapter%-c"')
+    if div_start then
+        -- Find the closing </div> before the chapter-end hr
+        local chapter_end_hr_pos = html:find('<hr[^>]*class="[^"]*chapter%-end', div_start)
+        
+        if chapter_end_hr_pos then
+            -- Extract everything between div start and hr
+            local working_section = html:sub(div_start, chapter_end_hr_pos - 1)
+            
+            -- Get content after the opening div tag
+            chapter_div = working_section:match('<div[^>]*id="chapter%-c"[^>]*>(.+)$')
+            
+            if chapter_div then
+                -- Find and remove the closing </div> tag at the end
+                chapter_div = chapter_div:match('^(.+)</div>%s*$') or chapter_div
+                
+                -- Remove ads divs and other unwanted content
+                chapter_div = chapter_div:gsub('<div[^>]*class="[^"]*ads[^"]*"[^>]*>.-</div>', '')
+                chapter_div = chapter_div:gsub('<div[^>]*id="ads[^"]*"[^>]*>.-</div>', '')
+                
+                content = chapter_div
+            end
+        end
     end
     
     if not content or content == "" then
-        -- Fallback: try simpler patterns
-        content = html:match('<div[^>]*class="chapter%-c"[^>]*>(.-)</div>') or ""
+        -- Fallback: try simpler patterns with greedy matching
+        content = html:match('<div[^>]*id="chapter%-c"[^>]*>(.+)</div>%s*<hr[^>]*class="[^"]*chapter%-end') or
+                 html:match('<div[^>]*id="chapter%-c"[^>]*>(.+)</div>') or ""
     end
     
     -- Clean up content
@@ -291,27 +309,36 @@ function TruyenFull:fetchChapterContent(chapter_url)
     content = content:gsub('<div[^>]*class="[^"]*banner[^"]*"[^>]*>.-</div>', '')
     content = content:gsub('<ins[^>]*>.-</ins>', '')
     
-    -- Convert paragraphs to text with newlines
-    content = content:gsub('<p[^>]*>(.-)</p>', function(p)
-        local text = HttpUtil.stripHtml(p)
-        if text and text ~= "" then
-            return text .. "\n\n"
-        end
-        return ""
-    end)
-    
-    -- Convert <br> to newlines
+    -- First, convert <br> tags to newlines before processing paragraphs
     content = content:gsub('<br[^>]*/?>', '\n')
     content = content:gsub('<BR[^>]*/?>', '\n')
     
-    -- Strip remaining HTML
-    content = HttpUtil.stripHtml(content)
+    -- Convert paragraphs to text with double newlines for separation
+    -- Use a more robust pattern to handle nested tags
+    local result = {}
+    for p_content in content:gmatch('<p[^>]*>(.-)</p>') do
+        -- Strip HTML from paragraph content
+        local text = HttpUtil.stripHtml(p_content)
+        -- Trim whitespace
+        text = text:gsub('^%s+', ''):gsub('%s+$', '')
+        if text and text ~= "" then
+            table.insert(result, text)
+        end
+    end
+    
+    -- If we found paragraphs, join them with double newlines
+    if #result > 0 then
+        content = table.concat(result, "\n\n")
+    else
+        -- Fallback: strip HTML from the whole content
+        content = HttpUtil.stripHtml(content)
+    end
     
     -- Clean up extra whitespace
-    content = content:gsub('\n\n\n+', '\n\n')
-    content = content:gsub('^%s+', '')
-    content = content:gsub('%s+$', '')
-    content = content:gsub('  +', ' ')
+    content = content:gsub('\n\n\n+', '\n\n')  -- Replace 3+ newlines with 2
+    content = content:gsub('^%s+', '')  -- Remove leading whitespace
+    content = content:gsub('%s+$', '')  -- Remove trailing whitespace
+    content = content:gsub('  +', ' ')  -- Replace multiple spaces with single space
     
     chapter.content = content
     chapter.url = chapter_url

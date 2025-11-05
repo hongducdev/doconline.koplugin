@@ -94,6 +94,9 @@ function ArticleReader.show(article, fetch_content_callback)
         title = article.title or _("Bài viết"),
         text = text,
         justified = true,
+        -- Enable font settings
+        font_face = G_reader_settings:readSetting("textviewer_font_face") or "Noto Sans",
+        font_size = G_reader_settings:readSetting("textviewer_font_size") or 20,
     }
     
     UIManager:show(viewer)

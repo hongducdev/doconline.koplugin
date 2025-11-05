@@ -76,7 +76,7 @@ function StoryList.show(stories, on_select)
         end
         
         table.insert(menu_items, {
-            text = (story.source_icon or "📚") .. " " .. title,
+            text = title,
             help_text = help_text,
             callback = function()
                 if on_select then

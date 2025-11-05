@@ -233,9 +233,22 @@ function DocOnline:showStoryChapters(story_source, story)
         return
     end
     
+    -- Store chapters list for navigation
+    self.current_chapters = chapters
+    self.current_story_source = story_source
+    
     -- Show chapter list
     StoryList.showChapters(chapters, story.title, function(chapter)
-        self:showChapterContent(story_source, chapter)
+        -- Find the index of the selected chapter
+        local chapter_index = nil
+        for i, ch in ipairs(chapters) do
+            if ch.id == chapter.id then
+                chapter_index = i
+                break
+            end
+        end
+        
+        self:showChapterContent(story_source, chapter, chapters, chapter_index)
     end)
 end
 
@@ -244,11 +257,18 @@ Show full chapter content.
 
 @tparam table story_source The story source object
 @tparam table chapter The chapter object
+@tparam table chapters_list Optional list of all chapters for navigation
+@tparam number chapter_index Optional index of current chapter
 --]]--
-function DocOnline:showChapterContent(story_source, chapter)
-    StoryReader.show(chapter, function(url)
-        return story_source:fetchChapterContent(url)
-    end)
+function DocOnline:showChapterContent(story_source, chapter, chapters_list, chapter_index)
+    StoryReader.show(
+        chapter,
+        function(url)
+            return story_source:fetchChapterContent(url)
+        end,
+        chapters_list,
+        chapter_index
+    )
 end
 
 return DocOnline

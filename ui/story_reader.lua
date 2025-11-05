@@ -17,8 +17,10 @@ Show chapter content in a text viewer.
 
 @tparam table chapter Chapter object with title and content
 @tparam function fetch_content_callback Optional callback to fetch full content if not loaded
+@tparam table chapters_list Optional list of all chapters for navigation
+@tparam number current_index Optional current chapter index in the list
 --]]--
-function StoryReader.show(chapter, fetch_content_callback)
+function StoryReader.show(chapter, fetch_content_callback, chapters_list, current_index)
     if not chapter then
         UIManager:show(InfoMessage:new{
             text = _("Không có chương nào để hiển thị"),
@@ -83,7 +85,116 @@ function StoryReader.show(chapter, fetch_content_callback)
         title = chapter.title or _("Chương truyện"),
         text = text,
         justified = true,
+        -- Enable font settings
+        font_face = G_reader_settings:readSetting("textviewer_font_face") or "Noto Sans",
+        font_size = G_reader_settings:readSetting("textviewer_font_size") or 20,
     }
+    
+    -- Add navigation buttons if chapters list is provided
+    if chapters_list and current_index then
+        local ButtonDialog = require("ui/widget/buttondialog")
+        
+        -- Function to load next chapter
+        local function loadNextChapter()
+            if current_index < #chapters_list then
+                UIManager:close(viewer)
+                StoryReader.show(
+                    chapters_list[current_index + 1],
+                    fetch_content_callback,
+                    chapters_list,
+                    current_index + 1
+                )
+            else
+                UIManager:show(InfoMessage:new{
+                    text = _("Đây là chương cuối cùng"),
+                    timeout = 2,
+                })
+            end
+        end
+        
+        -- Function to load previous chapter
+        local function loadPrevChapter()
+            if current_index > 1 then
+                UIManager:close(viewer)
+                StoryReader.show(
+                    chapters_list[current_index - 1],
+                    fetch_content_callback,
+                    chapters_list,
+                    current_index - 1
+                )
+            else
+                UIManager:show(InfoMessage:new{
+                    text = _("Đây là chương đầu tiên"),
+                    timeout = 2,
+                })
+            end
+        end
+        
+        -- Add menu button for chapter navigation
+        viewer.onShowMenu = function()
+            local buttons = {
+                {
+                    {
+                        text = _("◀ Chương trước"),
+                        enabled = current_index > 1,
+                        callback = function()
+                            UIManager:close(viewer)
+                            loadPrevChapter()
+                        end,
+                    },
+                    {
+                        text = _("Chương tiếp ▶"),
+                        enabled = current_index < #chapters_list,
+                        callback = function()
+                            UIManager:close(viewer)
+                            loadNextChapter()
+                        end,
+                    },
+                },
+                {
+                    {
+                        text = string.format(_("Chương %d / %d"), current_index, #chapters_list),
+                        enabled = false,
+                    },
+                },
+            }
+            
+            local button_dialog = ButtonDialog:new{
+                buttons = buttons,
+            }
+            UIManager:show(button_dialog)
+        end
+        
+        -- Override page turn to auto-load next chapter at the end
+        local original_onTapForward = viewer.onTapForward
+        viewer.onTapForward = function(self)
+            -- Check if we're at the last page
+            if self.charpos and self.charlist and self.charpos >= #self.charlist then
+                -- At the end of current chapter, load next
+                loadNextChapter()
+                return true
+            end
+            -- Otherwise, normal page turn
+            if original_onTapForward then
+                return original_onTapForward(self)
+            end
+        end
+        
+        -- Override backward page turn
+        local original_onTapBackward = viewer.onTapBackward
+        viewer.onTapBackward = function(self)
+            -- Check if we're at the first page
+            if self.charpos and self.charpos <= 1 then
+                -- At the beginning of current chapter, load previous
+                loadPrevChapter()
+                return true
+            end
+            -- Otherwise, normal page turn
+            if original_onTapBackward then
+                return original_onTapBackward(self)
+            end
+        end
+    end
     
     UIManager:show(viewer)
     
