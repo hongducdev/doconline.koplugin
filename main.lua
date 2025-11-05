@@ -44,17 +44,114 @@ function DocOnline:addToMainMenu(menu_items)
     menu_items.doconline = {
         text = _("Đọc Online"),
         sorting_hint = "tools",
-        sub_item_table = {
-            {
-                text = _("Đọc Báo"),
-                sub_item_table = self:getNewsSourceMenu(),
-            },
-            {
-                text = _("Đọc Truyện"),
-                sub_item_table = self:getStorySourceMenu(),
-            },
+        callback = function()
+            self:showMainMenu()
+        end,
+    }
+end
+
+--[[--
+Show main menu with full screen options.
+--]]--
+function DocOnline:showMainMenu()
+    local Menu = require("ui/widget/menu")
+    
+    local menu_items = {
+        {
+            text = _("Đọc Báo"),
+            callback = function()
+                self:showNewsMenu()
+            end,
+        },
+        {
+            text = _("Đọc Truyện"),
+            callback = function()
+                self:showStoryMenu()
+            end,
         },
     }
+    
+    local main_menu = Menu:new{
+        title = _("Đọc Online"),
+        item_table = menu_items,
+        is_borderless = true,
+        is_popout = false,
+        onMenuChoice = function(self, item)
+            if item.callback then
+                item.callback()
+            end
+        end,
+    }
+    
+    UIManager:show(main_menu)
+end
+
+--[[--
+Show news source selection menu.
+--]]--
+function DocOnline:showNewsMenu()
+    local Menu = require("ui/widget/menu")
+    
+    local menu_items = {
+        {
+            text = "VNExpress",
+            callback = function()
+                self:showVNExpressMenu()
+            end,
+        },
+        {
+            text = _("[Thêm nguồn tin khác...]"),
+            enabled_func = function() return false end,
+        },
+    }
+    
+    local news_menu = Menu:new{
+        title = _("Chọn nguồn báo"),
+        item_table = menu_items,
+        is_borderless = true,
+        is_popout = false,
+        onMenuChoice = function(self, item)
+            if item.callback then
+                item.callback()
+            end
+        end,
+    }
+    
+    UIManager:show(news_menu)
+end
+
+--[[--
+Show story source selection menu.
+--]]--
+function DocOnline:showStoryMenu()
+    local Menu = require("ui/widget/menu")
+    
+    local menu_items = {
+        {
+            text = "TruyenFull",
+            callback = function()
+                self:showTruyenFullMenu()
+            end,
+        },
+        {
+            text = _("[Thêm nguồn truyện khác...]"),
+            enabled_func = function() return false end,
+        },
+    }
+    
+    local story_menu = Menu:new{
+        title = _("Chọn nguồn truyện"),
+        item_table = menu_items,
+        is_borderless = true,
+        is_popout = false,
+        onMenuChoice = function(self, item)
+            if item.callback then
+                item.callback()
+            end
+        end,
+    }
+    
+    UIManager:show(story_menu)
 end
 
 --[[--
